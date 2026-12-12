@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from typing import Any, Callable
 
 from PySide6.QtCore import QObject, Signal
 
 from .. import combo as combo_util
-from ..models import Action, Macro
+from ..models import Action, Macro, action_end
 from ..settings import Settings
 from . import keys as keylib
 
@@ -57,6 +58,10 @@ class Recorder(QObject):
         self._hotkey_combos: set[str] = set()
         self._mods: set[str] = set()
         self._limit_hit = False
+        # auto clicker capture
+        self._echoes: deque = deque()
+        self._segment: Action | None = None
+        self._segment_last = 0.0
         self.on_event: Callable[[], None] | None = None
 
     # ------------------------------------------------------------------ setup
@@ -124,6 +129,8 @@ class Recorder(QObject):
         self._last_move = 0.0
         self._last_move_pos = (-1, -1)
         self._mods.clear()
+        self._echoes.clear()
+        self._segment = None
         try:
             self._mouse_listener = pynput_mouse.Listener(
                 on_move=self._on_move, on_click=self._on_click, on_scroll=self._on_scroll
@@ -146,7 +153,9 @@ class Recorder(QObject):
         if self.state != RECORDING:
             return False
         self._pause_started = time.perf_counter()
+        self._release_open_keys()
         self.state = PAUSED
+        self.close_segment()
         return True
 
     def resume(self) -> bool:
@@ -168,7 +177,8 @@ class Recorder(QObject):
             actions = list(self._actions)
         if not actions:
             return None
-        duration = max(actions[-1].t, 0.05)
+        self.close_segment()
+        duration = max(max(action_end(a) for a in actions), 0.05)
         return Macro.create("", duration, actions)
 
     def _teardown_listeners(self) -> None:
@@ -219,6 +229,79 @@ class Recorder(QObject):
             except Exception:
                 pass
 
+    def _release_open_keys(self) -> None:
+        """A key still down at pause time (e.g. Ctrl from the hotkey) must not stick on playback."""
+        down: dict[str, dict] = {}
+        for action in self.snapshot_actions():
+            if action.kind == "key":
+                name = str(action.data.get("key"))
+                if action.data.get("pressed"):
+                    down[name] = action.data["key"]
+                else:
+                    down.pop(name, None)
+        for key in down.values():
+            self._record(Action(self._stamp(), "key", {"key": key, "pressed": False}))
+
+    # ------------------------------------------------------------ auto clicker
+    # The clicker reports its own clicks here, so both recording modes work the
+    # same on every platform; the copy seen by the global hook is discarded.
+    def expect_echo(self, button: str, pressed: bool, x: int, y: int) -> None:
+        if self.state == IDLE:
+            return
+        with self._lock:
+            self._echoes.append((time.perf_counter(), button, pressed, x, y))
+            while len(self._echoes) > 4000:
+                self._echoes.popleft()
+
+    def _consume_echo(self, x: int, y: int, button: str, pressed: bool) -> bool:
+        with self._lock:
+            cutoff = time.perf_counter() - 1.0
+            while self._echoes and self._echoes[0][0] < cutoff:
+                self._echoes.popleft()
+            for index, (_, b, p, ex, ey) in enumerate(self._echoes):
+                if b == button and p == pressed and abs(ex - x) <= 3 and abs(ey - y) <= 3:
+                    del self._echoes[index]
+                    return True
+        return False
+
+    def auto_event(self, cfg: Any, pressed: bool, x: int, y: int) -> None:
+        if self.state != RECORDING:
+            return
+        if self.settings.record_click_mode != "smart" or cfg.style == "hold":
+            self._record(Action(self._stamp(), "click", {
+                "x": x, "y": y, "button": cfg.button, "pressed": pressed, "auto": True
+            }))
+            return
+        if pressed:
+            return  # one repeat entry counts completed clicks
+        now = self._stamp()
+        follow = cfg.position == "cursor" and self.settings.record_mouse_move
+        key = (cfg.button, cfg.style, follow, cfg.interval)
+        segment = self._segment
+        if segment is not None:
+            data = segment.data
+            same = (data["button"], data["style"], data["follow"], data["configured"]) == key
+            if not follow:
+                same = same and (data["x"], data["y"]) == (x, y)
+            if same and now - self._segment_last <= max(0.5, cfg.interval * 3):
+                data["count"] += 1
+                data["duration"] = round(now - segment.t, 4)
+                ticks = data["count"] // (2 if cfg.style == "double" else 1)
+                if ticks > 1:
+                    data["interval"] = round(data["duration"] / (ticks - 1), 6)
+                self._segment_last = now
+                return
+        segment = Action(now, "repeat", {
+            "button": cfg.button, "style": cfg.style, "x": x, "y": y, "follow": follow,
+            "interval": cfg.interval, "configured": cfg.interval, "duration": 0.0, "count": 1,
+        })
+        self._segment = segment
+        self._segment_last = now
+        self._record(segment)
+
+    def close_segment(self) -> None:
+        self._segment = None
+
     # ------------------------------------------------------------ mouse hooks
     def _on_move(self, x: int, y: int) -> None:
         if self._should_skip(x, y) or not self.settings.record_mouse_move:
@@ -234,9 +317,11 @@ class Recorder(QObject):
         self._record(Action(self._stamp(), "move", {"x": int(x), "y": int(y)}))
 
     def _on_click(self, x: int, y: int, button: Any, pressed: bool) -> None:
+        name = getattr(button, "name", "left")
+        if self._consume_echo(x, y, str(name), bool(pressed)):
+            return  # already captured from the auto clicker
         if self._should_skip(x, y):
             return
-        name = getattr(button, "name", "left")
         self._record(Action(self._stamp(), "click", {
             "x": int(x), "y": int(y), "button": str(name), "pressed": bool(pressed)
         }))

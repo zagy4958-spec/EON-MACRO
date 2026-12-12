@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QFontMetrics, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -26,7 +27,8 @@ DUR_W = 96
 ACT_W = 96
 CREATED_W = 112
 BTN_W = 78
-ROW_H = 62
+ROW_H = 54
+NARROW = 560
 
 
 class MacroRow(QWidget):
@@ -120,6 +122,9 @@ class MacroRow(QWidget):
         x_created = right - CREATED_W
         x_actions = x_created - ACT_W
         x_duration = x_actions - DUR_W
+        narrow = self.width() < NARROW
+        if narrow:
+            x_duration = right - DUR_W
         name_w = max(40, x_duration - 58)
 
         name_font = font(13, QFont.Weight.DemiBold)
@@ -141,6 +146,9 @@ class MacroRow(QWidget):
         p.drawText(QRectF(x_duration, 0, DUR_W - 12, self.height()),
                    int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
                    format_duration(self.macro.duration, False))
+        if narrow:
+            p.end()
+            return
         p.setFont(font(11.5, QFont.Weight.Medium))
         p.setPen(QColor(C.TEXT_DIM))
         p.drawText(QRectF(x_actions, 0, ACT_W - 12, self.height()),
@@ -170,9 +178,11 @@ class _HeaderRow(QWidget):
         x_created = right - CREATED_W
         x_actions = x_created - ACT_W
         x_duration = x_actions - DUR_W
-        for x, w, text in ((x_duration, DUR_W, "DURATION"),
-                           (x_actions, ACT_W, "ACTIONS"),
-                           (x_created, CREATED_W, "CREATED")):
+        columns = ((x_duration, DUR_W, "DURATION"), (x_actions, ACT_W, "ACTIONS"),
+                   (x_created, CREATED_W, "CREATED"))
+        if self.width() < NARROW:
+            columns = ((right - DUR_W, DUR_W, "DURATION"),)
+        for x, w, text in columns:
             p.drawText(QRectF(x, 0, w - 12, self.height()),
                        int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
         p.end()
@@ -186,10 +196,10 @@ class Library(QWidget):
 
     def _build(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 14, 28, 24)
-        root.setSpacing(16)
+        root.setContentsMargins(20, 8, 20, 18)
+        root.setSpacing(12)
 
-        header = QHBoxLayout()
+        self.header = header = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         titles = QVBoxLayout()
         titles.setSpacing(3)
         title = QLabel("Macro library")
@@ -202,25 +212,29 @@ class Library(QWidget):
         titles.addWidget(self.subtitle)
         header.addLayout(titles)
         header.addStretch(1)
+        controls = QHBoxLayout()
 
         from ..icons import pixmap
 
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search macros")
-        self.search.setFixedSize(238, 36)
+        self.search.setFixedHeight(34)
+        self.search.setMinimumWidth(110)
+        self.search.setMaximumWidth(220)
         self.search.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.search.addAction(QIcon(pixmap("search", C.TEXT_FAINT, 15)),
                               QLineEdit.ActionPosition.LeadingPosition)
         self.search.textChanged.connect(lambda _: self.refresh())
-        header.addWidget(self.search, 0, Qt.AlignmentFlag.AlignVCenter)
+        controls.addWidget(self.search, 1, Qt.AlignmentFlag.AlignVCenter)
 
         self.import_btn = AnimatedButton("Import", "upload", kind="secondary", height=36, font_size=12)
         self.import_btn.clicked.connect(self.app.import_macro)
-        header.addWidget(self.import_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        controls.addWidget(self.import_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.record_btn = AnimatedButton("New recording", "record", kind="primary", height=36, font_size=12)
         self.record_btn.clicked.connect(self._start_recording)
-        header.addWidget(self.record_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        controls.addWidget(self.record_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        header.addLayout(controls)
         root.addLayout(header)
 
         card = Card(radius=16)
@@ -278,6 +292,13 @@ class Library(QWidget):
     def _start_recording(self) -> None:
         self.app.navigate("dashboard")
         self.app.start_recording()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        direction = (QBoxLayout.Direction.LeftToRight if self.width() >= 660
+                     else QBoxLayout.Direction.TopToBottom)
+        if self.header.direction() != direction:
+            self.header.setDirection(direction)
 
     def refresh(self) -> None:
         while self.rows.count() > 1:

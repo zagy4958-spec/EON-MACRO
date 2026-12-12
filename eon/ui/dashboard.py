@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -44,7 +45,7 @@ class _RecentRow(QWidget):
         super().__init__(parent)
         self.macro = macro
         self._hover = False
-        self.setFixedHeight(52)
+        self.setFixedHeight(44)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.play_btn = IconButton("play", size=28, icon_size=13, kind="soft", tooltip="Play macro", parent=self)
         self.play_btn.move(1, 1)
@@ -82,14 +83,27 @@ class _RecentRow(QWidget):
         p.setFont(name_font)
         p.setPen(QColor(C.TEXT))
         name = elide(self.macro.name, name_font, self.width() - 150)
-        p.drawText(QRectF(48, 9, self.width() - 140, 18),
+        p.drawText(QRectF(48, 5, self.width() - 140, 18),
                    int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), name)
         p.setFont(font(10.5))
         p.setPen(QColor(C.TEXT_FAINT))
         meta = f"{format_duration(self.macro.duration, False)} · {format_key_count(self.macro.action_count)}"
-        p.drawText(QRectF(48, 27, self.width() - 140, 16),
+        p.drawText(QRectF(48, 23, self.width() - 140, 16),
                    int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), meta)
         p.end()
+
+
+def activity_times(actions) -> list[float]:
+    """Timeline points; a repeat step is drawn across the period it covers."""
+    times: list[float] = []
+    for action in actions:
+        times.append(action.t)
+        if action.kind == "repeat":
+            span = float(action.data.get("duration", 0.0))
+            points = min(400, int(action.data.get("count", 1)))
+            times.extend(action.t + span * i / points for i in range(1, points))
+    times.sort()
+    return times
 
 
 def _icon(name: str, color: str, size: int):
@@ -108,21 +122,22 @@ class Dashboard(QWidget):
     # ------------------------------------------------------------------ build
     def _build(self) -> None:
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 14, 28, 24)
-        root.setSpacing(18)
+        root.setContentsMargins(20, 8, 20, 16)
+        root.setSpacing(12)
 
         header = QHBoxLayout()
         header.setSpacing(12)
         titles = QVBoxLayout()
         titles.setSpacing(3)
         title = QLabel("Dashboard")
-        title.setFont(display_font(25, QFont.Weight.Bold))
+        title.setFont(display_font(22, QFont.Weight.Bold))
         title.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
         subtitle = QLabel("Record, replay and refine any workflow.")
         subtitle.setFont(font(12))
         subtitle.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         titles.addWidget(title)
         titles.addWidget(subtitle)
+        self.subtitle = subtitle
         header.addLayout(titles)
         header.addStretch(1)
         hint = QLabel("F9   Record   ·   F11   Play")
@@ -132,31 +147,35 @@ class Dashboard(QWidget):
             " border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 6px 11px;"
         )
         header.addWidget(hint, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.key_hint = hint
         root.addLayout(header)
 
         root.addWidget(self._build_hero(), 3)
-        bottom = QHBoxLayout()
-        bottom.setSpacing(18)
-        bottom.addWidget(self._build_playback(), 3)
-        bottom.addWidget(self._build_recent(), 2)
+        self.bottom = bottom = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        bottom.setSpacing(12)
+        self.playback_card = self._build_playback()
+        self.recent_card = self._build_recent()
+        bottom.addWidget(self.playback_card, 3)
+        bottom.addWidget(self.recent_card, 2)
         root.addLayout(bottom, 2)
 
     def _build_hero(self) -> QWidget:
         card = Card(radius=18)
-        card.setMinimumHeight(276)
+        self.hero = card
         layout = QHBoxLayout(card)
-        layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(20)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(14)
+        self.hero_layout = layout
 
         # ---------------------------------------------------------- left block
         left = QVBoxLayout()
         left.setSpacing(0)
         self.status = StatusPill()
         left.addWidget(self.status, 0, Qt.AlignmentFlag.AlignLeft)
-        left.addSpacing(14)
+        left.addSpacing(8)
 
         self.headline = QLabel("Ready to record")
-        self.headline.setFont(display_font(21, QFont.Weight.DemiBold))
+        self.headline.setFont(display_font(17, QFont.Weight.DemiBold))
         self.headline.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
         left.addWidget(self.headline)
         left.addSpacing(4)
@@ -165,12 +184,12 @@ class Dashboard(QWidget):
         self.subline.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         self.subline.setWordWrap(True)
         left.addWidget(self.subline)
-        left.addSpacing(14)
+        left.addSpacing(6)
 
         timer_row = QHBoxLayout()
         timer_row.setSpacing(8)
         self.timer = QLabel("00:00.0")
-        self.timer.setFont(font(40, QFont.Weight.DemiBold, mono=True))
+        self.timer.setFont(font(30, QFont.Weight.DemiBold, mono=True))
         self.timer.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
         timer_row.addWidget(self.timer)
         timer_row.addStretch(1)
@@ -188,21 +207,32 @@ class Dashboard(QWidget):
             " border: 1px solid rgba(255,255,255,0.05); border-radius: 6px; padding: 4px 8px;"
         )
         left.addWidget(self.selected, 0, Qt.AlignmentFlag.AlignLeft)
+        left.addSpacing(8)
+        clicker_row = QHBoxLayout()
+        clicker_row.setSpacing(8)
+        self.clicker_toggle = ToggleSwitch()
+        self.clicker_toggle.setToolTip("Run the auto clicker while recording")
+        self.clicker_toggle.toggled.connect(self.app.set_clicker_while_recording)
+        self.clicker_label = label("AUTO CLICKER: OFF", 10.5, C.TEXT_DIM, QFont.Weight.DemiBold)
+        clicker_row.addWidget(self.clicker_toggle)
+        clicker_row.addWidget(self.clicker_label)
+        clicker_row.addStretch(1)
+        left.addLayout(clicker_row)
         layout.addLayout(left, 10)
 
         # -------------------------------------------------------- centre block
         centre = QVBoxLayout()
         centre.setSpacing(0)
         centre.addStretch(1)
-        self.record_btn = RecordButton(diameter=112)
+        self.record_btn = RecordButton(diameter=92)
         self.record_btn.clicked.connect(self.app.toggle_recording)
         centre.addWidget(self.record_btn, 0, Qt.AlignmentFlag.AlignHCenter)
-        centre.addSpacing(12)
+        centre.addSpacing(8)
         controls = QHBoxLayout()
         controls.setSpacing(10)
-        self.play_btn = IconButton("play", size=40, icon_size=16, kind="soft", tooltip="Play selected macro (F11)")
-        self.pause_btn = IconButton("pause", size=40, icon_size=15, kind="secondary", tooltip="Pause / resume")
-        self.stop_btn = IconButton("stop", size=40, icon_size=14, kind="danger", tooltip="Stop (F10)")
+        self.play_btn = IconButton("play", size=36, icon_size=16, kind="soft", tooltip="Play selected macro (F11)")
+        self.pause_btn = IconButton("pause", size=36, icon_size=15, kind="secondary", tooltip="Pause / resume")
+        self.stop_btn = IconButton("stop", size=36, icon_size=14, kind="danger", tooltip="Stop (F10)")
         self.play_btn.clicked.connect(self.app.play_current)
         self.pause_btn.clicked.connect(self.app.pause_resume)
         self.stop_btn.clicked.connect(self.app.stop_all)
@@ -219,8 +249,10 @@ class Dashboard(QWidget):
         layout.addLayout(centre, 8)
 
         # --------------------------------------------------------- right block
-        right = QVBoxLayout()
-        right.setSpacing(8)
+        self.activity = QWidget()
+        right = QVBoxLayout(self.activity)
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(6)
         head = QHBoxLayout()
         head.addWidget(label("ACTIVITY", 9, C.TEXT_FAINT, QFont.Weight.DemiBold))
         head.addStretch(1)
@@ -235,15 +267,14 @@ class Dashboard(QWidget):
         self.timeline_meta.setFont(font(10.5))
         self.timeline_meta.setStyleSheet(f"color: {C.TEXT_FAINT}; background: transparent;")
         right.addWidget(self.timeline_meta)
-        layout.addLayout(right, 9)
+        layout.addWidget(self.activity, 9)
 
         return card
 
     def _build_playback(self) -> QWidget:
         card = Card(radius=16)
-        card.setMinimumHeight(252)
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(0)
 
         head = QHBoxLayout()
@@ -257,18 +288,19 @@ class Dashboard(QWidget):
         self.playback_target.setStyleSheet(f"color: {C.TEXT_FAINT}; background: transparent;")
         head.addWidget(self.playback_target)
         layout.addLayout(head)
-        layout.addSpacing(14)
+        layout.addSpacing(8)
 
         speed_row = QHBoxLayout()
         speed_row.setSpacing(12)
         speed_row.addWidget(label("Speed", 11.5, C.TEXT_DIM, QFont.Weight.Medium))
         speed_row.addStretch(1)
         self.speed = Segmented([("0.5×", 0.5), ("1×", 1.0), ("1.5×", 1.5), ("2×", 2.0), ("3×", 3.0)], height=32)
-        self.speed.setFixedWidth(236)
+        self.speed.setFixedWidth(210)
+        self.speed.setMinimumWidth(210)
         self.speed.changed.connect(self.app.set_speed)
         speed_row.addWidget(self.speed)
         layout.addLayout(speed_row)
-        layout.addSpacing(10)
+        layout.addSpacing(6)
 
         repeat_row = QHBoxLayout()
         repeat_row.setSpacing(10)
@@ -287,7 +319,7 @@ class Dashboard(QWidget):
         inf_label.setFixedWidth(12)
         repeat_row.addWidget(inf_label)
         layout.addLayout(repeat_row)
-        layout.addSpacing(10)
+        layout.addSpacing(6)
 
         delay_row = QHBoxLayout()
         delay_row.setSpacing(10)
@@ -297,18 +329,17 @@ class Dashboard(QWidget):
         self.delay.changed.connect(self.app.set_start_delay)
         delay_row.addWidget(self.delay)
         layout.addLayout(delay_row)
-        layout.addSpacing(14)
+        layout.addSpacing(8)
 
-        self.run_btn = AnimatedButton("Play macro", "play", kind="primary", height=40, font_size=12.5)
+        self.run_btn = AnimatedButton("Play macro", "play", kind="primary", height=34, font_size=12.5)
         self.run_btn.clicked.connect(self.app.play_current)
         layout.addWidget(self.run_btn)
         return card
 
     def _build_recent(self) -> QWidget:
         card = Card(radius=16)
-        card.setMinimumHeight(252)
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(20, 20, 20, 16)
+        layout.setContentsMargins(14, 14, 14, 10)
         layout.setSpacing(0)
 
         head = QHBoxLayout()
@@ -329,8 +360,35 @@ class Dashboard(QWidget):
         self.recent_empty.setFont(font(11))
         self.recent_empty.setStyleSheet(f"color: {C.TEXT_FAINT}; background: transparent;")
         self.recent_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.recent_empty.setWordWrap(True)
         layout.addWidget(self.recent_empty, 1)
         return card
+
+    # ------------------------------------------------------------------ layout
+    def set_compact(self, compact: bool) -> None:
+        self._compact = compact
+        margin = 10 if compact else 20
+        self.layout().setContentsMargins(margin, 4 if compact else 8, margin, margin)
+        self.layout().setSpacing(8 if compact else 12)
+        self.subtitle.setVisible(not compact)
+        self.record_btn.set_diameter(72 if compact else 92)
+        self.hero_layout.setContentsMargins(12 if compact else 16, 8 if compact else 14,
+                                            12 if compact else 16, 8 if compact else 14)
+        self._reflow()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._reflow()
+
+    def _reflow(self) -> None:
+        compact = getattr(self, "_compact", False)
+        width = self.width()
+        self.activity.setVisible(width >= (700 if compact else 620))
+        self.key_hint.setVisible(width >= 520)
+        direction = (QBoxLayout.Direction.LeftToRight if width >= 600
+                     else QBoxLayout.Direction.TopToBottom)
+        if self.bottom.direction() != direction:
+            self.bottom.setDirection(direction)
 
     # ------------------------------------------------------------------ state
     def refresh(self) -> None:
@@ -344,9 +402,16 @@ class Dashboard(QWidget):
         self.delay.set_value(int(settings.start_delay))
         self.loops.setEnabled(not settings.loop_infinite)
 
+        on = bool(settings.clicker_while_recording)
+        self.clicker_toggle.blockSignals(True)
+        if self.clicker_toggle.isChecked() != on:
+            self.clicker_toggle.setChecked(on)
+        self.clicker_toggle.blockSignals(False)
+        self.clicker_label.setText(f"AUTO CLICKER: {'ON' if on else 'OFF'}")
+
         macro = self.app.current_macro()
-        self.selected.setText(f"Selected  ·  {elide(macro.name, font(10.5), 210)}" if macro else "No macro selected")
-        self.playback_target.setText(elide(macro.name, font(10.5), 180) if macro else "No macro")
+        self.selected.setText(f"Selected  ·  {elide(macro.name, font(10.5), 130)}" if macro else "No macro selected")
+        self.playback_target.setText(elide(macro.name, font(10.5), 130) if macro else "No macro")
         self.run_btn.setEnabled(macro is not None and not self.app.player.is_active)
         self._recent_rows.clear()
         while self.recent_box.count():
@@ -422,12 +487,12 @@ class Dashboard(QWidget):
             meta_text = f"{format_key_count(recorder.action_count)}"
             progress = None
         elif player.is_active and m is not None:
-            times = [a.t for a in m.actions]
+            times = activity_times(m.actions)
             duration = max(m.duration, 0.001)
             meta_text = f"Loop {player.loop_index} of {player.loop_total or '∞'}"
             progress = player.progress
         else:
-            times = [a.t for a in (m.actions if m else [])]
+            times = activity_times(m.actions if m else [])
             duration = max(m.duration if m else 0.001, 0.001)
             meta_text = (f"{format_duration(m.duration, False)} · {format_key_count(m.action_count)}"
                          if m else "No activity captured yet")
@@ -443,7 +508,7 @@ class Dashboard(QWidget):
         self.play_btn.setEnabled(not active and macro is not None)
         self.run_btn.setEnabled(not active and macro is not None)
         self.pause_btn.setEnabled(active)
-        self.stop_btn.setEnabled(active)
+        self.stop_btn.setEnabled(active or self.app.clicker.is_active)
         if recorder.is_active:
             self.rec_hint.setText("F10 to stop")
         elif player.is_active:

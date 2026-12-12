@@ -61,7 +61,9 @@ _cache: dict[tuple[str, str, int, int], QPixmap] = {}
 
 def pixmap(name: str, color: str | QColor = C.TEXT_DIM, size: int = 20, dpr: int = 2) -> QPixmap:
     if isinstance(color, QColor):
-        color = color.name(QColor.NameFormat.HexArgb)
+        # SVG cannot read Qt's #AARRGGBB form, so opaque colours use #RRGGBB.
+        color = color.name() if color.alpha() == 255 else (
+            f"rgba({color.red()},{color.green()},{color.blue()},{color.alphaF():.3f})")
     key = (name, color, size, dpr)
     cached = _cache.get(key)
     if cached is not None:

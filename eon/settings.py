@@ -18,6 +18,11 @@ DEFAULT_HOTKEYS: dict[str, str] = {
     "prev_macro": "ctrl+left",
     "loop_infinite": "ctrl+f12",
     "stop_all": "ctrl+alt+s",
+    "clicker_toggle": "f6",
+    "clicker_start": "ctrl+f6",
+    "clicker_stop": "f7",
+    "clicker_faster": "f8",
+    "clicker_slower": "ctrl+f8",
 }
 
 DEFAULTS: dict[str, object] = {
@@ -34,6 +39,15 @@ DEFAULTS: dict[str, object] = {
     "hotkeys": dict(DEFAULT_HOTKEYS),
     "default_speed": 1.0,
     "confirm_delete": True,
+    "clicker": {},
+    "clicker_presets": {},
+    "clicker_preset": "",
+    "clicker_while_recording": False,
+    "record_click_mode": "smart",
+    "compact_mode": False,
+    "window_geometry": [],
+    "window_maximized": False,
+    "mini_on_top": True,
 }
 
 
@@ -57,9 +71,12 @@ class Settings:
             if key not in raw:
                 continue
             value = raw[key]
-            if isinstance(default, dict) and isinstance(value, dict):
-                merged = dict(default)
-                merged.update({k: v for k, v in value.items() if isinstance(v, str)})
+            if key == "hotkeys" and isinstance(value, dict):
+                saved = {k: v for k, v in value.items() if isinstance(v, str)}
+                taken = set(saved.values())
+                # A newly added default must not steal a shortcut the user already uses.
+                merged = {k: ("" if k not in saved and v in taken else v) for k, v in default.items()}
+                merged.update(saved)
                 setattr(self, key, merged)
             elif isinstance(default, float) and isinstance(value, int):
                 setattr(self, key, float(value))

@@ -60,3 +60,9 @@ There is no native ChromeOS build. The Linux build can run in the Crostini conta
 - Coordinate-based playback assumes a similar display layout. There is no per-monitor remapping yet.
 - Global shortcuts are rejected if they would require no modifier and are ordinary typing keys. Function keys and modified combinations remain available.
 - The Windows foreground filter avoids recording EON’s own controls in normal use; edge cases involving focus changes at the exact moment of a click can still capture the focusing click.
+
+## Version 1.1 (auto clicker)
+
+Click generation, recording (both modes), playback, global hotkeys and Mini mode were tested with real
+input events on a virtual Linux X11 display. They have not been tested on physical Windows, macOS or
+Linux computers. iOS, iPadOS and Android are not supported: there are no mobile builds.

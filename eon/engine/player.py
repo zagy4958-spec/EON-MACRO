@@ -1,6 +1,7 @@
 """Macro playback engine with speed control, looping and precise timing."""
 from __future__ import annotations
 
+import heapq
 import threading
 import time
 from typing import Any
@@ -26,6 +27,29 @@ except Exception as exc:  # pragma: no cover
 IDLE = "idle"
 PLAYING = "playing"
 PAUSED = "paused"
+
+
+def _repeat_ticks(action: Action):
+    """Expand a repeat action lazily, so long sessions use almost no memory."""
+    data = action.data
+    per_tick = 2 if data.get("style") == "double" else 1
+    remaining = max(0, int(data.get("count", 0)))
+    interval = max(0.001, float(data.get("interval", 0.1)))
+    index = 0
+    while remaining > 0:
+        clicks = min(per_tick, remaining)
+        yield Action(action.t + index * interval, "tick", {**data, "clicks": clicks})
+        remaining -= clicks
+        index += 1
+
+
+def iter_events(actions: list[Action]):
+    """All events of a macro in time order, with repeat actions interleaved."""
+    repeats = [_repeat_ticks(a) for a in actions if a.kind == "repeat"]
+    if not repeats:
+        return iter(actions)
+    plain = (a for a in actions if a.kind != "repeat")
+    return heapq.merge(plain, *repeats, key=lambda a: a.t)
 
 
 class Player(QObject):
@@ -84,6 +108,7 @@ class Player(QObject):
         self.loop_total = 0 if self._infinite else self._loops
         self.progress = 0.0
         self._pos = (-1, -1)
+        self._held: set = set()
         self._stop.clear()
         self._run.set()
         self._mouse = pynput_mouse.Controller()
@@ -141,7 +166,7 @@ class Player(QObject):
                 paused_total = 0.0
                 last_t = 0.0
                 done = 0
-                for action in actions:
+                for action in iter_events(actions):
                     if self._stop.is_set():
                         return
                     target = base + action.t / self._speed + paused_total
@@ -171,6 +196,7 @@ class Player(QObject):
                     last_t = action.t
                     self.progress = min(1.0, last_t / duration)
                 self.progress = 1.0
+                self._release_held()
                 if self._stop.is_set():
                     return
                 if not self._infinite and loop >= self._loops:
@@ -181,7 +207,17 @@ class Player(QObject):
         except Exception as exc:  # pragma: no cover - defensive
             self.error.emit(f"Playback error: {exc}")
         finally:
+            self._release_held()
             self._finish()
+
+    def _release_held(self) -> None:
+        """Never leave a button or key stuck down after stopping."""
+        held, self._held = getattr(self, "_held", set()), set()
+        for kind, item in held:
+            try:
+                (self._mouse if kind == "button" else self._keyboard).release(item)
+            except Exception:
+                pass
 
     def _finish(self) -> None:
         self.state = IDLE
@@ -217,8 +253,10 @@ class Player(QObject):
                 button = getattr(pynput_mouse.Button, str(data.get("button", "left")), pynput_mouse.Button.left)
                 if data.get("pressed"):
                     self._mouse.press(button)
+                    self._held.add(("button", button))
                 else:
                     self._mouse.release(button)
+                    self._held.discard(("button", button))
             elif action.kind == "scroll":
                 self._move(int(data.get("x", 0)), int(data.get("y", 0)))
                 self._mouse.scroll(int(data.get("dx", 0)), int(data.get("dy", 0)))
@@ -228,8 +266,19 @@ class Player(QObject):
                     return False
                 if data.get("pressed"):
                     self._keyboard.press(key)
+                    self._held.add(("key", key))
                 else:
                     self._keyboard.release(key)
+                    self._held.discard(("key", key))
+            elif action.kind == "tick":
+                if not data.get("follow"):
+                    self._move(int(data.get("x", 0)), int(data.get("y", 0)))
+                else:
+                    self._pos = (-1, -1)
+                button = getattr(pynput_mouse.Button, str(data.get("button", "left")), pynput_mouse.Button.left)
+                for _ in range(int(data.get("clicks", 1))):
+                    self._mouse.press(button)
+                    self._mouse.release(button)
             else:
                 return False
         except Exception:

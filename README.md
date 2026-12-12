@@ -8,8 +8,10 @@ EON is a premium, local-first macro recorder for Windows, macOS and Linux. It ca
 
 - **Recording** — mouse movement, left/right/middle clicks, scroll wheel, key presses and releases, with millisecond timestamps and pause/resume.
 - **Playback** — play, pause, resume, stop, 0.5×–3× speed, repeat count, infinite loop, start delay and interruptible timing.
+- **Auto clicker** — left, right or middle; single, double or hold; 1 CPS up to about 1,000 CPS; click count or time limits; presets. It can run while recording (saved as one compact repeat step or as every click). Clicks pause while the pointer is over EON.
+- **Compact window** — opens at 900×600, resizes down to 650×450, remembers its place, with Compact mode and an always-on-top Mini mode.
 - **Macro library** — save, rename, duplicate, delete, search, import and export recordings. Macros are plain JSON files stored locally.
-- **Global hotkeys** — eleven configurable actions, click-to-capture key combinations, conflict detection, reset-to-default, emergency stop, and operation while minimised to the tray.
+- **Global hotkeys** — sixteen configurable actions, click-to-capture key combinations, conflict detection, reset-to-default, emergency stop, and operation while minimised to the tray.
 - **Portable macros** — `.eon.json` exports carry the action sequence, timing and playback settings. Ctrl/Command modifiers are translated between macOS and other platforms on import/export; unsupported key codes produce a clear warning.
 - **Premium interface** — custom window chrome, animated record control, live activity timeline, toasts, modal dialogs and consistent typography.
 - **Private by design** — no accounts, telemetry or network access. Everything stays in the local data folder.
@@ -41,7 +43,9 @@ Global capture relies on [pynput](https://pypi.org/project/pynput/). If it is un
 | Resume recording | `Ctrl + F10` | Previous macro | `Ctrl + ←` |
 | Stop and save recording | `F10` | Loop forever | `Ctrl + F12` |
 | Play selected macro | `F11` | Emergency stop all | `Ctrl + Alt + S` |
-| Pause / resume playback | `Ctrl + F11` | | |
+| Pause / resume playback | `Ctrl + F11` | Toggle auto clicker | `F6` |
+| Start auto clicker | `Ctrl + F6` | Stop auto clicker | `F7` |
+| Faster clicking | `F8` | Slower clicking | `Ctrl + F8` |
 
 Every shortcut can be reassigned in **Settings → Global hotkeys**. Click a shortcut field, press the combination, and EON confirms the save. Conflicts are rejected, and `Esc` cancels capture. Bare letter, number and navigation keys are rejected as global shortcuts so ordinary typing is never intercepted; function keys and modified combinations are allowed.
 

@@ -12,7 +12,7 @@ class Action:
     """A single recorded event at time offset ``t`` (seconds)."""
 
     t: float
-    kind: str  # move | click | scroll | key
+    kind: str  # move | click | scroll | key | repeat
     data: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -21,6 +21,13 @@ class Action:
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "Action":
         return cls(float(raw.get("t", 0.0)), str(raw.get("kind", "")), dict(raw.get("data") or {}))
+
+
+def action_end(action: Action) -> float:
+    """Time at which an action finishes (repeat actions span a period)."""
+    if action.kind == "repeat":
+        return action.t + float(action.data.get("duration") or 0.0)
+    return action.t
 
 
 @dataclass
