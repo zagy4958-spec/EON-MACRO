@@ -86,6 +86,19 @@ jobs:
           sleep 12
           kill -0 $!
           kill $!
+      - name: Build Microsoft Store package
+        if: runner.os == 'Windows'
+        run: python tools/make_msix.py
+      - name: Check the Store package installs and runs
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tools/check_msix.ps1
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: store-package
+          path: dist/EON.msix
+          if-no-files-found: error
       - name: Package macOS app (keeps it openable)
         if: runner.os == 'macOS'
         run: ditto -c -k --keepParent dist/EON.app "dist/${{ matrix.artifact }}.zip"
