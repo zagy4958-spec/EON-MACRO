@@ -5,6 +5,7 @@ mouse and clicks, so do not touch the computer while it runs.
 """
 from __future__ import annotations
 
+import faulthandler
 import os
 import sys
 import tempfile
@@ -231,6 +232,8 @@ def app_tests(ctl: mouse.Controller, shots: str) -> None:
 
 
 if __name__ == "__main__":
+    # A hang prints every thread's position and ends the run instead of stalling.
+    faulthandler.dump_traceback_later(150, exit=True, file=sys.stdout)
     shots_dir = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()
     os.makedirs(shots_dir, exist_ok=True)
     pointer = mouse.Controller()

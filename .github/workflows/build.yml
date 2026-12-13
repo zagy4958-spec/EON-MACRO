@@ -41,7 +41,7 @@ jobs:
       - name: Real input test (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 8
-        run: python tools/livetest.py live-shots
+        run: python -u tools/livetest.py live-shots
       - name: Real input test (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 8
