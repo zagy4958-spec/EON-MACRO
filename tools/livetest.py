@@ -131,13 +131,13 @@ def keyboard_tests() -> None:
     recorder.start()
     wait(600)
     keys.press(K.ctrl)
-    keys.press("c")
-    keys.release("c")
+    keys.press("b")
+    keys.release("b")
     keys.release(K.ctrl)
     wait(400)
     macro = recorder.stop()
     typed = [a.data["key"].get("v") for a in macro.actions if a.kind == "key"] if macro else []
-    ok("Ctrl+C is recorded as C", "c" in typed, f"({typed!r})")
+    ok("Ctrl+B is recorded as B", "b" in typed, f"({typed!r})")
 
 
 def app_tests(ctl: mouse.Controller, shots: str) -> None:
