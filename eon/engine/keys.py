@@ -12,6 +12,9 @@ from typing import Any
 
 try:  # pynput needs a desktop session; the UI can still run without it.
     from pynput.keyboard import Key, KeyCode
+    from . import macfix
+
+    macfix.apply()  # must run on the main thread, before any listener
 
     AVAILABLE = True
 except Exception:  # pragma: no cover - headless environments
