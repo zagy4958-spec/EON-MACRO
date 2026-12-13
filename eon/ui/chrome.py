@@ -206,7 +206,7 @@ class Sidebar(QWidget):
         layout.addWidget(card)
         self._keys_card = card
         layout.addSpacing(8)
-        self._footer = QLabel("v1.1.0 · Desktop")
+        self._footer = QLabel("v1.1.1 · Desktop")
         self._footer.setFont(font(9.5))
         self._footer.setStyleSheet(f"color: {C.TEXT_FAINT}; background: transparent;")
         self._footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -237,7 +237,7 @@ class Sidebar(QWidget):
         self._stop_chip = combo_util.format_combo(hotkeys.get("stop_all", ""), " ")
         for key, chip in self._key_rows.items():
             chip.setText(self._chip_text(key))
-        self._footer.setText("v1.1.0 · Desktop")
+        self._footer.setText("v1.1.1 · Desktop")
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802

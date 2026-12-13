@@ -64,7 +64,7 @@ if sys.platform == "darwin":
         bundle_identifier="com.eon.macrorecorder",
         info_plist={
             "CFBundleDisplayName": "EON",
-            "CFBundleShortVersionString": "1.1.0",
+            "CFBundleShortVersionString": "1.1.1",
             "CFBundleVersion": "1",
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "12.0",

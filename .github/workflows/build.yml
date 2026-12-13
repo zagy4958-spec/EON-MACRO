@@ -52,7 +52,6 @@ jobs:
         run: xvfb-run -a -s "-screen 0 1600x1000x24 +extension RECORD" python tools/livetest.py live-shots
       - name: Real input test (macOS)
         if: runner.os == 'macOS'
-        continue-on-error: true
         timeout-minutes: 8
         run: python -u tools/livetest.py live-shots
       - uses: actions/upload-artifact@v4
