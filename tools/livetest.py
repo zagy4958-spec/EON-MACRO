@@ -90,7 +90,7 @@ def user_actions():
 def summary():
     clicks = [e[1] for e in seen if e[0] == "click" and e[2]]
     typed = [e[1] for e in seen if e[0] == "key"]
-    return clicks, sum(1 for e in seen if e[0] == "scroll") > 0, len(typed)
+    return clicks, sum(1 for e in seen if e[0] == "scroll") > 0, typed
 
 
 recorder = Recorder(settings)
@@ -119,6 +119,8 @@ watch_keys.stop()
 window = MainWindow()
 window.show()
 wait(1200)
+window.showMinimized()  # small screens: keep EON from covering the test area
+wait(800)
 ctl.position = (20, 700)
 press(K.f9)
 ok("F9 starts recording", window.recorder.state == "recording", f"({window.recorder.state})")
