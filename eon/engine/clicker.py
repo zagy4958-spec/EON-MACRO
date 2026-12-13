@@ -92,6 +92,7 @@ class AutoClicker(QObject):
         self._stop = threading.Event()
         self._paused = threading.Event()
         self._lock = threading.Lock()
+        self._tick = threading.Lock()  # held while a click is being sent
         self._started = 0.0
         self._mouse: Any = None
 
@@ -157,7 +158,10 @@ class AutoClicker(QObject):
             thread.join(timeout=2.0)
 
     def pause(self) -> None:
+        """Returns once any click already being sent has been recorded."""
         self._paused.set()
+        with self._tick:
+            pass
 
     def resume(self) -> None:
         self._paused.clear()
@@ -234,10 +238,13 @@ class AutoClicker(QObject):
                 clicks = 2 if cfg.style == "double" else 1
                 if cfg.repeat == "count":
                     clicks = min(clicks, cfg.count - self.total)
-                for _ in range(clicks):
-                    self._emit(mouse, button, True, x, y, cfg)
-                    self._emit(mouse, button, False, x, y, cfg)
-                    self.total += 1
+                with self._tick:
+                    if paused.is_set() or stop.is_set():
+                        continue
+                    for _ in range(clicks):
+                        self._emit(mouse, button, True, x, y, cfg)
+                        self._emit(mouse, button, False, x, y, cfg)
+                        self.total += 1
                 if cfg.repeat == "count" and self.total >= cfg.count:
                     break
                 interval = cfg.interval  # re-read so speed hotkeys apply live

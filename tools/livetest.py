@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from pynput import keyboard, mouse  # noqa: E402
 
 from eon.engine.clicker import AutoClicker, ClickConfig  # noqa: E402
+from eon.engine.hotkeys import HotkeyManager  # noqa: E402
 from eon.engine.player import Player  # noqa: E402
 from eon.engine.recorder import Recorder  # noqa: E402
 from eon.settings import Settings  # noqa: E402
@@ -102,6 +103,42 @@ def engine_tests(ctl: mouse.Controller) -> None:
     observer.stop()
 
 
+def keyboard_tests() -> None:
+    """Every default shortcut, and a Ctrl combination inside a recording."""
+    settings = Settings()
+    keys = keyboard.Controller()
+    K = keyboard.Key
+    manager = HotkeyManager(settings)
+    fired: list = []
+    manager.triggered.connect(fired.append)
+    manager.start()
+    wait(600)
+    for action, combo in settings.hotkeys.items():
+        *mods, last = combo.split("+")
+        sequence = [getattr(K, {"meta": "cmd"}.get(m, m)) for m in mods]
+        sequence.append(getattr(K, last) if len(last) > 1 else last)
+        fired.clear()
+        for key in sequence:
+            keys.press(key)
+        for key in reversed(sequence):
+            keys.release(key)
+        wait(450)
+        ok(f"hotkey {combo}", fired == [action], f"(got {fired})")
+    manager.stop()
+
+    recorder = Recorder(settings)
+    recorder.start()
+    wait(600)
+    keys.press(K.ctrl)
+    keys.press("c")
+    keys.release("c")
+    keys.release(K.ctrl)
+    wait(400)
+    macro = recorder.stop()
+    typed = [a.data["key"].get("v") for a in macro.actions if a.kind == "key"] if macro else []
+    ok("Ctrl+C is recorded as C", "c" in typed, f"({typed!r})")
+
+
 def app_tests(ctl: mouse.Controller, shots: str) -> None:
     keys = keyboard.Controller()
     K = keyboard.Key
@@ -154,14 +191,15 @@ def app_tests(ctl: mouse.Controller, shots: str) -> None:
     ok("F10 stops and saves", not window.recorder.is_active and not window.clicker.is_active)
     macro = window.current_macro()
     saved = sum(a.data["count"] for a in macro.actions if a.kind == "repeat") if macro else -1
-    ok("saved macro holds every click", saved == window.clicker.total, f"({saved})")
+    ok("saved macro holds every click", saved == window.clicker.total, f"(saved {saved}, clicked {window.clicker.total})")
     press(K.f11)
     ok("F11 plays", window.player.is_active)
     press(K.f6)
     ok("clicker runs beside playback", window.clicker.is_active)
     press(K.ctrl, K.alt, "s")
     wait(300)
-    ok("emergency stop", not window.player.is_active and not window.clicker.is_active)
+    ok("emergency stop", not window.player.is_active and not window.clicker.is_active,
+       f"(player {window.player.state}, clicking {window.clicker.is_active})")
     for _ in range(5):
         for key in (K.f9, K.f10, K.f11, K.f12):
             press(key)
@@ -197,6 +235,7 @@ if __name__ == "__main__":
     os.makedirs(shots_dir, exist_ok=True)
     pointer = mouse.Controller()
     engine_tests(pointer)
+    keyboard_tests()
     app_tests(pointer, shots_dir)
     print(f"{len(FAILURES)} failure(s)")
     sys.exit(1 if FAILURES else 0)
