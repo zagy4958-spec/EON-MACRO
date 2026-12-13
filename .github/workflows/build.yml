@@ -22,6 +22,10 @@ jobs:
             name: macOS
             artifact: EON-macos
             path: dist/EON-macos.zip
+          - os: macos-15-intel
+            name: macOS Intel
+            artifact: EON-macos-intel
+            path: dist/EON-macos-intel.zip
           - os: ubuntu-latest
             name: Linux
             artifact: EON-linux
@@ -46,8 +50,13 @@ jobs:
         if: runner.os == 'Linux'
         timeout-minutes: 8
         run: xvfb-run -a -s "-screen 0 1600x1000x24 +extension RECORD" python tools/livetest.py live-shots
+      - name: Real input test (macOS)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python -u tools/livetest.py live-shots
       - uses: actions/upload-artifact@v4
-        if: always() && runner.os != 'macOS'
+        if: always()
         with:
           name: screenshots-${{ matrix.name }}
           path: live-shots
@@ -80,7 +89,7 @@ jobs:
           kill $!
       - name: Package macOS app (keeps it openable)
         if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent dist/EON.app dist/EON-macos.zip
+        run: ditto -c -k --keepParent dist/EON.app "dist/${{ matrix.artifact }}.zip"
       - name: Package Linux app (keeps it runnable)
         if: runner.os == 'Linux'
         run: tar -czf dist/EON-linux.tar.gz -C dist EON
@@ -110,5 +119,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --latest --title "EON $GITHUB_REF_NAME" --notes "Windows: EON.exe. Mac (Apple Silicon): EON-macos.zip. Linux: EON-linux.tar.gz. The apps are unsigned, so your computer may show a security warning."
+            gh release create "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --latest --title "EON $GITHUB_REF_NAME" --notes "Windows: EON.exe. Mac: EON-macos.zip (Apple Silicon) or EON-macos-intel.zip (Intel). Linux: EON-linux.tar.gz. The apps are unsigned, so your computer may show a security warning."
           fi
