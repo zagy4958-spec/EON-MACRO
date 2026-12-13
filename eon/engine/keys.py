@@ -6,15 +6,10 @@ macOS Command key.
 """
 from __future__ import annotations
 
-import sys
-
 from typing import Any
 
 try:  # pynput needs a desktop session; the UI can still run without it.
     from pynput.keyboard import Key, KeyCode
-    from . import macfix
-
-    macfix.apply()  # must run on the main thread, before any listener
 
     AVAILABLE = True
 except Exception:  # pragma: no cover - headless environments
@@ -76,30 +71,6 @@ SPECIAL_NAMES = {
 }
 
 
-# macOS virtual key codes, needed because Option changes the typed character.
-_MAC_VK = dict(zip(
-    (0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6,
-     29, 18, 19, 20, 21, 23, 22, 26, 28, 25),
-    "abcdefghijklmnopqrstuvwxyz0123456789",
-))
-
-
-def plain_char(key: Any) -> str | None:
-    """The letter or digit on the key, even when Ctrl or Alt changes what it types."""
-    char = getattr(key, "char", None)
-    if char is not None and str(char).isascii() and str(char).isprintable():
-        return str(char)
-    vk = getattr(key, "vk", None)
-    if vk is not None:
-        if sys.platform == "win32" and (48 <= vk <= 57 or 65 <= vk <= 90):
-            return chr(vk).lower()
-        if sys.platform == "darwin" and vk in _MAC_VK:
-            return _MAC_VK[vk]
-    if char is not None and len(str(char)) == 1 and 1 <= ord(str(char)) <= 26:
-        return chr(ord(str(char)) + 96)
-    return None if char is None else str(char)
-
-
 def token_from_pynput(key: Any) -> str:
     """Translate a pynput key into the canonical token vocabulary."""
     if key is None:
@@ -111,7 +82,7 @@ def token_from_pynput(key: Any) -> str:
         if name in SPECIAL_NAMES:
             return SPECIAL_NAMES[name]
         return name
-    char = plain_char(key)
+    char = getattr(key, "char", None)
     if char is not None:
         low = str(char).lower()
         if len(low) == 1 and (low.isalpha() or low.isdigit()):
@@ -126,9 +97,8 @@ def serialize(key: Any) -> dict[str, Any]:
     if Key is not None and isinstance(key, Key):
         return {"t": "token", "v": token_from_pynput(key)}
     if KeyCode is not None and isinstance(key, KeyCode):
-        char = plain_char(key)
-        if char is not None:
-            return {"t": "char", "v": char}
+        if key.char is not None:
+            return {"t": "char", "v": key.char}
         return {"t": "vk", "v": key.vk}
     return {"t": "vk", "v": None}
 

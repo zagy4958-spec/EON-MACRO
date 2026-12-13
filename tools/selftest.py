@@ -19,13 +19,11 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from eon import combo, macro_io  # noqa: E402
 from eon.engine import hotkeys as hotkeys_mod  # noqa: E402
 from eon.engine import player as player_mod  # noqa: E402
-from eon.engine.clicker import AutoClicker, ClickConfig  # noqa: E402
 from eon.engine.hotkeys import HotkeyManager  # noqa: E402
-from eon.engine.player import iter_events  # noqa: E402
 from eon.engine.player import Player  # noqa: E402
 from eon.engine.recorder import Recorder  # noqa: E402
 from eon.models import Action, Macro  # noqa: E402
-from eon.settings import DEFAULT_HOTKEYS, Settings  # noqa: E402
+from eon.settings import Settings  # noqa: E402
 from eon.storage import MacroStore  # noqa: E402
 from eon.theme import GLOBAL_QSS, font  # noqa: E402
 from eon.ui.hotkey_field import HotkeyField  # noqa: E402
@@ -265,52 +263,6 @@ def test_ui() -> None:
     window.close()
 
 
-def test_clicker_features() -> None:
-    cfg = ClickConfig.from_dict({"button": "nope", "cps": 10 ** 9, "count": -3, "x": "bad"})
-    check("click config is clamped", cfg.button == "left" and cfg.cps == 1000 and cfg.count == 1 and cfg.x == 0)
-
-    clicker = AutoClicker()
-    clicker.set_cps(10)
-    check("speed steps up and down", clicker.step_speed(1) == 20 and clicker.step_speed(-1) == 10)
-
-    settings = Settings()
-    settings.set("record_click_mode", "smart")
-    rec = Recorder(settings)
-    rec.state = "recording"
-    rec._t0 = time.perf_counter()
-    for _ in range(5):
-        rec.expect_echo("left", True, 5, 5)
-        rec.auto_event(ClickConfig(cps=100), True, 5, 5)
-        rec._on_click(5, 5, type("B", (), {"name": "left"})(), True)
-        rec.auto_event(ClickConfig(cps=100), False, 5, 5)
-        time.sleep(0.01)
-    actions = rec.snapshot_actions()
-    check("smart mode keeps one repeat step", len(actions) == 1 and actions[0].data["count"] == 5)
-    rec.state = "idle"
-
-    repeat = Action(0.1, "repeat", {"button": "left", "style": "double", "interval": 0.1, "count": 5})
-    events = list(iter_events([Action(0.0, "move", {}), repeat, Action(0.25, "move", {})]))
-    check("repeat expands in time order", [e.kind for e in events] == ["move", "tick", "tick", "move", "tick"])
-    check("repeat keeps the click count", sum(e.data.get("clicks", 0) for e in events) == 5)
-
-    macro = Macro.create("Clicks", 0.5, [repeat])
-    parsed, _, _ = macro_io.parse_payload(macro_io.build_payload(macro, {}))
-    check("repeat survives export and import", parsed is not None and parsed.actions[0].data["count"] == 5)
-    repeat.data = {"count": "many"}
-    bad, _, _ = macro_io.parse_payload(macro_io.build_payload(macro, {}))
-    check("damaged repeat rejected", bad is None)
-
-    settings.set("clicker_presets", {"Fast": ClickConfig(cps=50).to_dict()})
-    check("presets persist", Settings().clicker_presets.get("Fast", {}).get("cps") == 50)
-
-    keys = dict(Settings().hotkeys)
-    del keys["clicker_toggle"]
-    keys["record_start"] = "f6"
-    settings.set("hotkeys", keys)
-    check("new default never steals a saved shortcut", Settings().hotkeys["clicker_toggle"] == "")
-    settings.set("hotkeys", dict(DEFAULT_HOTKEYS))
-
-
 def main() -> None:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setStyle("Fusion")
@@ -324,7 +276,6 @@ def main() -> None:
     test_player()
     test_hotkeys()
     test_hotkey_field()
-    test_clicker_features()
     test_ui()
     print("\n%d failure(s)" % len(failures))
     if failures:

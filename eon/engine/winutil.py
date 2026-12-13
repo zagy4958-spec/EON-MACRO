@@ -51,31 +51,3 @@ def set_precise_timer(enabled: bool = True) -> None:
         _winmm.timeBeginPeriod(1) if enabled else _winmm.timeEndPeriod(1)
     except Exception:
         pass
-
-
-def own_process_at(x: int, y: int) -> bool:
-    """True when the window under the point belongs to EON (Windows only)."""
-    if _user32 is None:
-        return False
-    try:
-        from ctypes import wintypes
-
-        hwnd = _user32.WindowFromPoint(wintypes.POINT(int(x), int(y)))
-        pid = wintypes.DWORD()
-        _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        return pid.value == os.getpid()
-    except Exception:
-        return False
-
-
-def own_process_foreground() -> bool:
-    if _user32 is None:
-        return False
-    try:
-        from ctypes import wintypes
-
-        pid = wintypes.DWORD()
-        _user32.GetWindowThreadProcessId(_user32.GetForegroundWindow(), ctypes.byref(pid))
-        return pid.value == os.getpid()
-    except Exception:
-        return False

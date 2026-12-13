@@ -41,15 +41,8 @@ HOTKEY_GROUPS: list[tuple[str, list[tuple[str, str, str]]]] = [
         ("next_macro", "Next macro", "Cycle forward through saved macros"),
         ("prev_macro", "Previous macro", "Cycle backward through saved macros"),
     ]),
-    ("AUTO CLICKER", [
-        ("clicker_toggle", "Toggle auto clicker", "Start or stop clicking"),
-        ("clicker_start", "Start auto clicker", "Begin clicking"),
-        ("clicker_stop", "Stop auto clicker", "Stop clicking immediately"),
-        ("clicker_faster", "Increase click speed", "Next faster speed"),
-        ("clicker_slower", "Decrease click speed", "Next slower speed"),
-    ]),
     ("SAFETY", [
-        ("stop_all", "Emergency stop", "Halt recording, playback and clicking"),
+        ("stop_all", "Emergency stop", "Halt all recording and playback instantly"),
     ]),
 ]
 
@@ -88,7 +81,6 @@ class SettingsPage(QWidget):
         self.content_layout = QVBoxLayout(content)
         self.content_layout.setContentsMargins(0, 2, 0, 24)
         self.content_layout.setSpacing(16)
-        self.content_layout.addWidget(self._build_appearance())
         self.content_layout.addWidget(self._build_hotkeys())
         self.content_layout.addWidget(self._build_recording())
         self.content_layout.addWidget(self._build_storage())
@@ -104,7 +96,6 @@ class SettingsPage(QWidget):
         t.setFont(display_font(15, QFont.Weight.DemiBold))
         t.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
         s = QLabel(subtitle)
-        s.setWordWrap(True)
         s.setFont(font(11.5))
         s.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         texts.addWidget(t)
@@ -118,15 +109,6 @@ class SettingsPage(QWidget):
         wrapper.addLayout(head)
         return wrapper
 
-    def _build_appearance(self) -> QWidget:
-        card = Card(radius=16)
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 14, 22, 10)
-        layout.setSpacing(0)
-        self._toggle(layout, "Compact mode", "Less padding and smaller controls.",
-                     "compact_mode", self.app.set_compact_mode)
-        return card
-
     def _build_hotkeys(self) -> QWidget:
         card = Card(radius=16)
         layout = QVBoxLayout(card)
@@ -136,13 +118,12 @@ class SettingsPage(QWidget):
         reset.clicked.connect(self._reset_hotkeys)
         layout.addLayout(self._card_header(
             "Global hotkeys",
-            "Work system-wide, even when EON is minimised.",
+            "Work anywhere in the system — even when EON is minimised to the tray.",
             reset,
         ))
         layout.addSpacing(14)
 
         note = QLabel("Click a shortcut, then press the key combination you want. Esc cancels.")
-        note.setWordWrap(True)
         note.setFont(font(10.5))
         note.setStyleSheet(
             f"color: {C.TEXT_DIM}; background: rgba(255,255,255,0.03);"
@@ -170,7 +151,6 @@ class SettingsPage(QWidget):
                 name.setFont(font(12.5, QFont.Weight.Medium))
                 name.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
                 sub = QLabel(desc)
-                sub.setWordWrap(True)
                 sub.setFont(font(10.5))
                 sub.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
                 texts.addWidget(name)
@@ -259,7 +239,6 @@ class SettingsPage(QWidget):
         path_row.setSpacing(12)
         path = QLabel(str(self.app.store.base))
         path.setFont(font(11, mono=True))
-        path.setMinimumWidth(80)
         path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         path.setStyleSheet(
             f"color: {C.TEXT_DIM}; background: rgba(255,255,255,0.03);"
@@ -274,7 +253,6 @@ class SettingsPage(QWidget):
         layout.addLayout(path_row)
         layout.addSpacing(10)
         hint = QLabel("Use Import and Export in the Macro library to move recordings between computers.")
-        hint.setWordWrap(True)
         hint.setFont(font(10.5))
         hint.setStyleSheet(f"color: {C.TEXT_FAINT}; background: transparent;")
         layout.addWidget(hint)
@@ -311,7 +289,6 @@ class SettingsPage(QWidget):
         name.setFont(font(12.5, QFont.Weight.Medium))
         name.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
         sub = QLabel(desc)
-        sub.setWordWrap(True)
         sub.setFont(font(10.5))
         sub.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
         texts.addWidget(name)

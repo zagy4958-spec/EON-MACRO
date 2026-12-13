@@ -146,21 +146,6 @@ QComboBox QAbstractItemView::item {{
     padding-left: 8px;
     border-radius: 6px;
 }}
-QSpinBox, QDoubleSpinBox {{
-    background: {C.SURFACE_2};
-    border: 1px solid {C.BORDER};
-    border-radius: 9px;
-    padding: 0 8px;
-    font-size: 12px;
-    selection-background-color: {C.ACCENT};
-}}
-QSpinBox:focus, QDoubleSpinBox:focus {{
-    border-color: {C.ACCENT};
-}}
-QSpinBox:disabled, QDoubleSpinBox:disabled {{
-    color: {C.TEXT_FAINT};
-    background: transparent;
-}}
 QScrollArea {{
     border: none;
     background: transparent;

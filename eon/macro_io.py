@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .models import Action, Macro, action_end
+from .models import Action, Macro
 
 FORMAT = "eon.macro"
 VERSION = 1
@@ -42,26 +42,10 @@ def translate_key(raw: dict[str, Any], source_platform: str) -> tuple[dict[str, 
 
 
 def _summarise(actions: list[Action]) -> dict[str, int]:
-    summary = {"move": 0, "click": 0, "scroll": 0, "key": 0, "repeat": 0, "other": 0}
+    summary = {"move": 0, "click": 0, "scroll": 0, "key": 0, "other": 0}
     for action in actions:
         summary[action.kind if action.kind in summary else "other"] += 1
     return summary
-
-
-def sanitize_repeat(data: dict[str, Any]) -> dict[str, Any] | None:
-    try:
-        interval = max(0.001, min(3600.0, float(data["interval"])))
-        count = max(0, min(10_000_000, int(data["count"])))
-        return {
-            "button": data.get("button") if data.get("button") in ("left", "right", "middle") else "left",
-            "style": "double" if data.get("style") == "double" else "single",
-            "x": int(data.get("x", 0)), "y": int(data.get("y", 0)),
-            "follow": bool(data.get("follow")),
-            "interval": interval, "configured": interval, "count": count,
-            "duration": max(0.0, min(86400.0, float(data.get("duration", 0.0)))),
-        }
-    except (KeyError, TypeError, ValueError, OverflowError):
-        return None
 
 
 def build_payload(macro: Macro, playback: dict[str, Any]) -> dict[str, Any]:
@@ -124,13 +108,8 @@ def parse_payload(payload: dict[str, Any], rename: str | None = None) -> tuple[M
     unknown = 0
     cleared: list[Action] = []
     for action in macro.actions:
-        if action.kind not in ("move", "click", "scroll", "key", "repeat"):
+        if action.kind not in ("move", "click", "scroll", "key"):
             unknown += 1
-        if action.kind == "repeat":
-            clean = sanitize_repeat(action.data)
-            if clean is None:
-                return None, ["The macro data is damaged and cannot be imported."], playback
-            action.data = clean
         if action.kind == "key":
             key_data = action.data.get("key")
             if isinstance(key_data, dict):
@@ -142,7 +121,7 @@ def parse_payload(payload: dict[str, Any], rename: str | None = None) -> tuple[M
         cleared.append(action)
     macro.actions = sorted(cleared, key=lambda a: a.t)
     if macro.actions:
-        macro.duration = max(macro.duration, max(action_end(a) for a in macro.actions))
+        macro.duration = max(macro.duration, macro.actions[-1].t)
     if source and source != sys.platform:
         warnings.append(f"Imported from {source_name} · keyboard shortcuts were translated where possible.")
     if translated:

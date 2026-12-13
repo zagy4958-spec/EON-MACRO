@@ -27,7 +27,6 @@ class NavItem(QAbstractButton):
         self._text = text
         self._icon = icon_name
         self._selected = False
-        self._rail = False
         self._hover = 0.0
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(120)
@@ -36,11 +35,6 @@ class NavItem(QAbstractButton):
         self.setFixedHeight(40)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-
-    def set_rail(self, rail: bool) -> None:
-        self._rail = rail
-        self.setToolTip(self._text if rail else "")
-        self.update()
 
     def set_selected(self, selected: bool) -> None:
         if self._selected != selected:
@@ -77,13 +71,10 @@ class NavItem(QAbstractButton):
             p.drawRoundedRect(rect, 9, 9)
         color = C.ACCENT_LIGHT if self._selected else mix(C.TEXT_DIM, C.TEXT, self._hover)
         pm = pixmap(self._icon, color, 18)
-        p.drawPixmap(QPointF((self.width() - 18) / 2 if self._rail else 10, (self.height() - 18) / 2), pm)
-        if self._rail:
-            p.end()
-            return
+        p.drawPixmap(QPointF(12, (self.height() - 18) / 2), pm)
         p.setFont(font(13, QFont.Weight.DemiBold if self._selected else QFont.Weight.Medium))
         p.setPen(QColor(C.TEXT if self._selected else mix(C.TEXT_DIM, C.TEXT, self._hover)))
-        p.drawText(QRectF(36, 0, self.width() - 38, self.height()),
+        p.drawText(QRectF(40, 0, self.width() - 48, self.height()),
                    int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), self._text)
         p.end()
 
@@ -107,15 +98,14 @@ class Sidebar(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedWidth(180)
-        self._brand_text: list[QWidget] = []
+        self.setFixedWidth(236)
         self._items: dict[str, NavItem] = {}
         self._record_chip = "F9"
         self._play_chip = "F11"
         self._stop_chip = "Ctrl + Alt + S"
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 14, 12, 12)
+        layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(0)
 
         # brand
@@ -139,22 +129,19 @@ class Sidebar(QWidget):
         )
         brand_text.addWidget(wordmark)
         brand_text.addWidget(sub)
-        self._brand_text = [wordmark, sub]
         brand.addLayout(brand_text)
         brand.addStretch(1)
         layout.addLayout(brand)
-        layout.addSpacing(18)
+        layout.addSpacing(26)
 
         section = QLabel("WORKSPACE")
         section.setFont(font(9, QFont.Weight.DemiBold))
         section.setStyleSheet(f"color: {C.TEXT_FAINT}; letter-spacing: 1.4px; background: transparent;")
         layout.addWidget(section)
-        self._section = section
         layout.addSpacing(8)
 
         for key, text, icon_name in (
             ("dashboard", "Dashboard", "grid"),
-            ("clicker", "Auto Clicker", "mouse"),
             ("library", "Macro library", "library"),
             ("settings", "Settings", "sliders"),
         ):
@@ -204,9 +191,8 @@ class Sidebar(QWidget):
             card_layout.addLayout(row)
             card_layout.addSpacing(6)
         layout.addWidget(card)
-        self._keys_card = card
-        layout.addSpacing(8)
-        self._footer = QLabel("v1.1.1 · Desktop")
+        layout.addSpacing(12)
+        self._footer = QLabel("v1.0.0 · Desktop")
         self._footer.setFont(font(9.5))
         self._footer.setStyleSheet(f"color: {C.TEXT_FAINT}; background: transparent;")
         self._footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -214,18 +200,6 @@ class Sidebar(QWidget):
 
     def _chip_text(self, key: str) -> str:
         return {"record": self._record_chip, "play": self._play_chip, "stop": self._stop_chip}[key]
-
-    def set_rail(self, rail: bool, compact: bool, height: int) -> None:
-        """Collapse to an icon rail on narrow windows; tighten in compact mode."""
-        self.setFixedWidth(60 if rail else (156 if compact else 180))
-        margin = 8 if rail or compact else 12
-        self.layout().setContentsMargins(margin, 14, margin, 10)
-        for widget in (*self._brand_text, self._section, self._footer):
-            widget.setVisible(not rail)
-        self._keys_card.setVisible(not rail and not compact and height >= 520)
-        for item in self._items.values():
-            item.setFixedHeight(34 if compact else 38)
-            item.set_rail(rail)
 
     def set_active(self, key: str) -> None:
         for item_key, item in self._items.items():
@@ -237,7 +211,7 @@ class Sidebar(QWidget):
         self._stop_chip = combo_util.format_combo(hotkeys.get("stop_all", ""), " ")
         for key, chip in self._key_rows.items():
             chip.setText(self._chip_text(key))
-        self._footer.setText("v1.1.1 · Desktop")
+        self._footer.setText("v1.0.0 · Desktop")
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -267,9 +241,9 @@ class WindowButton(AnimatedButton):
 class TitleBar(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedHeight(40)
+        self.setFixedHeight(46)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 6, 10, 2)
+        layout.setContentsMargins(22, 8, 12, 4)
         layout.setSpacing(2)
         self._drag_offset = None
 
@@ -279,11 +253,10 @@ class TitleBar(QWidget):
         layout.addWidget(self.context)
         layout.addStretch(1)
 
-        self.mini_btn = WindowButton("monitor", "Mini mode")
         self.min_btn = WindowButton("minus", "Minimize")
         self.max_btn = WindowButton("square", "Maximize")
         self.close_btn = WindowButton("x", "Close", danger=True)
-        for btn in (self.mini_btn, self.min_btn, self.max_btn, self.close_btn):
+        for btn in (self.min_btn, self.max_btn, self.close_btn):
             layout.addWidget(btn)
 
     def set_context(self, text: str) -> None:

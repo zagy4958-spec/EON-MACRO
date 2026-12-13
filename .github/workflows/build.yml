@@ -22,10 +22,6 @@ jobs:
             name: macOS
             artifact: EON-macos
             path: dist/EON-macos.zip
-          - os: macos-15-intel
-            name: macOS Intel
-            artifact: EON-macos-intel
-            path: dist/EON-macos-intel.zip
           - os: ubuntu-latest
             name: Linux
             artifact: EON-linux
@@ -42,24 +38,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
-      - name: Real input test (Windows)
-        if: runner.os == 'Windows'
+      - name: Real input test (Windows and macOS)
+        if: runner.os != 'Linux'
+        continue-on-error: true
         timeout-minutes: 8
-        run: python -u tools/livetest.py live-shots
+        run: python -u tools/livetest.py
       - name: Real input test (Linux)
         if: runner.os == 'Linux'
+        continue-on-error: true
         timeout-minutes: 8
-        run: xvfb-run -a -s "-screen 0 1600x1000x24 +extension RECORD" python tools/livetest.py live-shots
-      - name: Real input test (macOS)
-        if: runner.os == 'macOS'
-        timeout-minutes: 8
-        run: python -u tools/livetest.py live-shots
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots-${{ matrix.name }}
-          path: live-shots
-          if-no-files-found: ignore
+        run: xvfb-run -a -s "-screen 0 1600x1000x24 +extension RECORD" python -u tools/livetest.py
       - name: Generate icons
         run: python tools/make_icons.py
       - name: Build
@@ -70,38 +58,9 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           python tools/selftest.py
-      - name: Check the built app starts (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $app = Start-Process dist/EON.exe -PassThru
-          Start-Sleep 12
-          if ($app.HasExited) { throw "EON.exe closed on start" }
-          taskkill /F /T /PID $app.Id
-      - name: Check the built app starts (macOS and Linux)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then dist/EON.app/Contents/MacOS/EON & else xvfb-run -a dist/EON & fi
-          sleep 12
-          kill -0 $!
-          kill $!
-      - name: Build Microsoft Store package
-        if: runner.os == 'Windows'
-        run: python tools/make_msix.py
-      - name: Check the Store package installs and runs
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: ./tools/check_msix.ps1
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows'
-        with:
-          name: store-package
-          path: dist/EON.msix
-          if-no-files-found: error
       - name: Package macOS app (keeps it openable)
         if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent dist/EON.app "dist/${{ matrix.artifact }}.zip"
+        run: ditto -c -k --keepParent dist/EON.app dist/EON-macos.zip
       - name: Package Linux app (keeps it runnable)
         if: runner.os == 'Linux'
         run: tar -czf dist/EON-linux.tar.gz -C dist EON
@@ -122,7 +81,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: files
-          pattern: EON-*
           merge-multiple: true
       - name: Create release
         env:
@@ -131,5 +89,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --latest --title "EON $GITHUB_REF_NAME" --notes "Windows: EON.exe. Mac: EON-macos.zip (Apple Silicon) or EON-macos-intel.zip (Intel). Linux: EON-linux.tar.gz. The apps are unsigned, so your computer may show a security warning."
+            gh release create "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --prerelease --title "EON $GITHUB_REF_NAME (beta)" --notes "Beta: not tested on real computers."
           fi

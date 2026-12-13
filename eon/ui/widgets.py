@@ -179,11 +179,6 @@ class AnimatedButton(QAbstractButton):
         return QSize(max(width, self.minimumWidth()), self.height())
 
     # ---------------------------------------------------------------- hover fx
-    def setText(self, text: str) -> None:  # noqa: N802
-        self._label = text
-        self.updateGeometry()
-        self.update()
-
     def set_icon(self, name: str) -> None:
         self._icon_name = name
         self.update()
@@ -254,11 +249,6 @@ class RecordButton(QWidget):
         self._pulse_anim.valueChanged.connect(self._on_pulse)
         self._mode = "idle"
         self._pressed = False
-
-    def set_diameter(self, diameter: int) -> None:
-        self._diameter = diameter
-        self.setFixedSize(diameter, diameter)
-        self.update()
 
     def set_mode(self, mode: str) -> None:
         if mode == self._mode:
@@ -438,10 +428,6 @@ class Segmented(QWidget):
         self.setMinimumWidth(len(options) * 46 + 8)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMouseTracking(True)
-
-    def setEnabled(self, enabled: bool) -> None:  # noqa: N802
-        super().setEnabled(enabled)
-        self.update()
 
     def set_value(self, value: object) -> None:
         self._current = value
