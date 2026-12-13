@@ -33,11 +33,25 @@ jobs:
           python-version: "3.12"
       - name: Install Linux runtime libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3 xvfb libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-shape0
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
+      - name: Real input test (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        run: python tools/livetest.py live-shots
+      - name: Real input test (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: xvfb-run -a -s "-screen 0 1600x1000x24 +extension RECORD" python tools/livetest.py live-shots
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'macOS'
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: live-shots
+          if-no-files-found: ignore
       - name: Generate icons
         run: python tools/make_icons.py
       - name: Build
@@ -48,6 +62,22 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           python tools/selftest.py
+      - name: Check the built app starts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = Start-Process dist/EON.exe -PassThru
+          Start-Sleep 12
+          if ($app.HasExited) { throw "EON.exe closed on start" }
+          taskkill /F /T /PID $app.Id
+      - name: Check the built app starts (macOS and Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then dist/EON.app/Contents/MacOS/EON & else xvfb-run -a dist/EON & fi
+          sleep 12
+          kill -0 $!
+          kill $!
       - name: Package macOS app (keeps it openable)
         if: runner.os == 'macOS'
         run: ditto -c -k --keepParent dist/EON.app dist/EON-macos.zip
@@ -71,6 +101,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: files
+          pattern: EON-*
           merge-multiple: true
       - name: Create release
         env:
@@ -79,5 +110,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --prerelease --title "EON $GITHUB_REF_NAME (beta)" --notes "Beta: not tested on real computers."
+            gh release create "$GITHUB_REF_NAME" files/* -R "$GITHUB_REPOSITORY" --latest --title "EON $GITHUB_REF_NAME" --notes "Windows: EON.exe. Mac (Apple Silicon): EON-macos.zip. Linux: EON-linux.tar.gz. The apps are unsigned, so your computer may show a security warning."
           fi
